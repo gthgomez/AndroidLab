@@ -29,4 +29,7 @@ jobs:
           export ANDROID_LAB_HOME="$RUNNER_TEMP/lab"
           mkdir -p "$ANDROID_LAB_HOME"
           echo '{"emulator_gpu":"swiftshader","budget":{"emulator_ram_mib":2048}}' > "$ANDROID_LAB_HOME/config.json"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          python -B run_lab.py plan --project fixtures --suite ui
           python scripts/test_runtime.py

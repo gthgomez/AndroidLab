@@ -1,5 +1,6 @@
 """Run only against the broker's disposable AVD. Do not print local evidence."""
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,18 @@ def main():
     lab = Broker(Config.load())
     root = ROOT / "fixtures"
     for suite in ("ui", "instrumentation", "negative"):
+        # A cold SDK install or the preceding AVD boot can saturate a small runner.
+        # Wait only for capacity, without changing admission limits or retrying mutations.
+        deadline = time.monotonic() + 120
+        while True:
+            plan = lab.plan(lab.project(root).suite(suite))
+            if plan["route"] == "managed_emulator":
+                break
+            print(suite, plan["route"], plan["host"], flush=True)
+            if (not any("host RAM" in reason for reason in plan["reasons"])
+                    or time.monotonic() >= deadline):
+                raise SystemExit("No eligible disposable AVD")
+            time.sleep(10)
         report = lab.start(root, suite, required_route="managed_emulator")
         negative = suite == "negative"
         error = report.get("error", {}).get("code")
