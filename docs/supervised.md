@@ -65,7 +65,7 @@ Playback mix requires `--allow-mix` and Android's permission screens. A local fl
 
 ## Updating the installed debug player
 
-When the owner requests an in-place update of Flowframe, use a separate, local command with the exact known installed APK and reviewed replacement. Confirm that the player is closed. Repeat the reviewed command with its single-use confirmation. This persists after the test and replaces the app code while preserving the app data directory.
+When the owner requests an in-place update of Flowframe, use a separate, local command with the exact known installed APK and reviewed replacement. Leave the player first. The broker checks the process count and Android UID state twice. It accepts a stopped player or one cached process. An active or unrecognized state at either check blocks the update. Repeat the reviewed command with its single-use confirmation. This persists after the test and replaces the app code while preserving the app data directory.
 
 ```powershell
 android-lab supervise --device ALIAS --from-apk OLD_DEBUG_APK --update-apk NEW_DEBUG_APK
