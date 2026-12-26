@@ -14,6 +14,7 @@ from android_lab.artifact import read_apk
 from android_lab.broker import Broker
 from android_lab.common import LabError, json_write, wait_until
 from android_lab.config import Config
+from android_lab.probes import observe
 from android_lab.device import DeviceSession
 
 
@@ -44,7 +45,8 @@ def operator_trial(alias, rehearsal_id):
     if (reviewed["status"] != "closed" or rehearsal.get("route") != "managed_emulator"
             or rehearsal.get("cleanup") != "complete" or rehearsal.get("functional") != "passed"
             or backend.get("profile") != "focus" or rehearsal.get("backend") != backend
-            or not checks.get("passed")):
+            or not checks.get("passed")
+            or not any(e["event"] == "probe_verified" for e in broker.state.events(rehearsal_id))):
         raise LabError("rehearsal_required", "A passing paired AVD rehearsal of the exact focus-protected server is required")
     evidence_dir = broker.directory(rehearsal_id)
     automation = read_events(evidence_dir / "automation.jsonl")
@@ -129,7 +131,10 @@ def operator_trial(alias, rehearsal_id):
             work.check_lock()
             work.start_secondary(80)
             check_primary()
+            data["required"] = ["probe"]
             work.launch(marker=marker)
+            observe(work, {"op": "assert_metric", "name": "ready", "min": 1}, lambda: None)
+            broker.state.event(session, "probe_verified")
             check_primary()
             work.action({"op": "tap", "x": 250, "y": 375})
             previous = check_primary()

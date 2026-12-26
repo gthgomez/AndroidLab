@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-EMULATOR = frozenset({"launch", "placement", "tap", "swipe", "text", "back", "inspect",
+EMULATOR = frozenset({"probe", "launch", "placement", "tap", "swipe", "text", "back", "inspect",
                       "screenshot", "instrumentation"})
-PERSONAL = frozenset({"launch", "placement", "tap", "swipe", "video", "real_network", "oem", "native_arm64"})
+PERSONAL = frozenset({"probe", "launch", "placement", "tap", "swipe", "video", "real_network", "oem", "native_arm64"})
 EXCLUSIVE = EMULATOR | {"exclusive", "real_network", "oem", "native_arm64", "tv"}
 
 

@@ -34,6 +34,15 @@ def parser():
     sub = commands.add_parser("step")
     sub.add_argument("session")
     sub.add_argument("operation_json")
+    sub = commands.add_parser("supervise", help="Plan a local owner-directed run. Never enrolls a phone")
+    sub.add_argument("--device", required=True, help="Exact alias from devices list")
+    mode = sub.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--observe-apk", type=Path, help="Existing app, numeric diagnostics only")
+    mode.add_argument("--project", help="Prebuilt isolated QA project")
+    sub.add_argument("--suite", default="phone-playback")
+    sub.add_argument("--launch", action="store_true", help="Bring the reviewed existing app forward")
+    sub.add_argument("--seconds", type=int, default=0, help="Observe foreground app for up to 60 seconds")
+    sub.add_argument("--confirm", help="Run the matching plan after owner confirmation for this task")
     sub = commands.add_parser("qualify")
     sub.add_argument("--device", required=True)
     sub.add_argument("--evidence", required=True, help="Local operator-reviewed qualification record")
@@ -110,10 +119,9 @@ def execute(broker, args):
             return device_identity(broker, args.device)
         from .common import json_write
         entries = broker.config.settings.get("devices", {})
-        if args.device not in entries:
-            raise LabError("no_enrollment", "Device enrollment was not found")
-        entries[args.device]["enabled"] = False
-        json_write(broker.config.home / "config.json", broker.config.settings)
+        if args.device in entries:
+            entries[args.device]["enabled"] = False
+            json_write(broker.config.home / "config.json", broker.config.settings)
         broker.state.revoke(args.device)
         return {"device": args.device, "revoked": True, "cleanup_attempts": broker.recover(args.device)}
     if command == "project":
@@ -128,6 +136,9 @@ def execute(broker, args):
         except ValueError as err:
             raise LabError("bad_json", "Operation must be a JSON object") from err
         return broker.step(args.session, os.environ.get("ANDROID_LAB_SESSION_TOKEN"), operation)
+    if command == "supervise":
+        from .supervised import supervise
+        return supervise(broker, args)
     if command == "qualify":
         return qualification(broker, args.device, args.evidence)
     if command == "artifact":
@@ -151,7 +162,7 @@ def main(argv=None):
         result = execute(broker, args)
         print(json.dumps(result, indent=2, ensure_ascii=True))
         if isinstance(result, dict) and (result.get("cleanup") == "quarantined" or
-                (args.command in ("run", "start") and result.get("execution") in ("failed", "blocked", "cancelled"))):
+                (args.command in ("run", "start", "supervise") and result.get("execution") in ("failed", "blocked", "cancelled"))):
             return 2
         return 0
     except LabError as err:

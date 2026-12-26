@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shlex
 import time
 import xml.etree.ElementTree as ET
@@ -86,7 +87,8 @@ def process_identity(pid):
         finally:
             api.CloseHandle(handle)
     try:
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return None if fields[0] == "Z" else fields[19]
     except (OSError, IndexError):
         return None
 
@@ -141,7 +143,8 @@ class DeviceSession:
         if not awake or not locked or "true" in locked:
             if self.rehearsal:
                 self.state.event(self.session, "rehearsal_lock", awake=awake, keyguard_observations=locked)
-            raise LabError("lock_state", "Display power or lock state does not allow a personal session")
+            reason = "Screen is asleep" if not awake else "Keyguard active" if locked else "Cannot verify keyguard"
+            raise LabError("lock_state", reason)
 
     def assert_server_path_clear(self):
         remote = "/data/local/tmp/scrcpy-server.jar"
@@ -190,8 +193,30 @@ class DeviceSession:
         self.save()
         self.state.event(self.session, "display_bound", display=number, backend="scrcpy")
 
+    def check_owner(self):
+        self.check_transport()
+        self.check_lock()
+        if self.shell("am", "get-current-user").strip() != "0":
+            raise LabError("unsupported_user", "The active Android user changed")
+        if self.cancelled():
+            raise LabError("cancelled", "Owner session cancelled")
+
+    def isolated_uid(self):
+        listing = self.shell("pm", "list", "packages", "-U", "--user", "0", self.package)
+        ids = re.findall(rf"^package:{re.escape(self.package)}\s+uid:(\d+)\s*$", listing, re.M)
+        if len(ids) != 1 or int(ids[0]) < 10000:
+            raise LabError("uid_unknown", "No unambiguous application UID")
+        owners = self.shell("pm", "list", "packages", "--uid", ids[0], "--user", "0").splitlines()
+        if owners not in (["package:" + self.package], [f"package:{self.package} uid:{ids[0]}"]):
+            raise LabError("shared_uid", "Cannot scope application diagnostics")
+        return ids[0]
+
     def assert_bound(self):
         self.check_transport()
+        if self.data["route"] == "supervised":
+            self.check_owner()
+            if self.cancelled() or not self.installed_bytes_match(self.data["artifact"]):
+                raise LabError("owner_scope", "Supervised session stopped or app changed")
         if self.personal:
             self.check_lock()
             record = self.data.get("secondary", {})
@@ -204,6 +229,11 @@ class DeviceSession:
         self.assert_bound()
         raw = self.shell("dumpsys", "activity", "activities")
         observed = resumed_packages(raw)
+        if self.data["route"] == "supervised":
+            if (self.display != 0 or observed.get(0) != [self.package]
+                    or focused_package(self.shell("dumpsys", "window", "displays"), 0) != self.package):
+                raise LabError("placement_unverified", "Supervised app is not in the foreground")
+            return 0
         if not self.personal and observed.get(self.display) != [self.package]:
             diagnostics = [line for line in raw.splitlines() if "Display #" in line or "ResumedActivity" in line]
             (self.directory / "placement.log").write_text("\n".join(diagnostics), encoding="utf-8")
@@ -217,6 +247,8 @@ class DeviceSession:
 
     def installed(self, package):
         lines = self.shell("pm", "list", "packages", "--user", "0", package).splitlines()
+        if any(not re.fullmatch(r"package:[A-Za-z0-9_.]+", line) for line in lines):
+            raise LabError("package_unknown", "Android package inventory was ambiguous", uncertain=True)
         return f"package:{package}" in lines
 
     def installed_bytes_match(self, artifact):
@@ -241,6 +273,13 @@ class DeviceSession:
             self.data["packages"].remove(ownership)
             self.save()
             raise LabError("cancelled", "Session cancelled before package installation")
+        if self.data.get("route") == "supervised":
+            try:
+                self.check_owner()
+            except LabError:
+                self.data["packages"].remove(ownership)
+                self.save()
+                raise
         code, output = self.adb("install", "-R", "--user", "0", "--no-streaming",
                                 *(["-t"] if artifact["instrumentation"] else []), staged, timeout=60, check=False)
         denied = re.search(r"\b(INSTALL_(?:FAILED|PARSE_FAILED)_[A-Z0-9_]+)\b", output)
@@ -264,13 +303,28 @@ class DeviceSession:
         if self.cancelled():
             raise LabError("cancelled", "Session cancelled before launch")
         if restart:
+            if self.data["route"] == "supervised":
+                self.placement()
+                if self.cancelled():
+                    raise LabError("cancelled", "Cancelled before restart")
             self.shell("am", "force-stop", "--user", "0", self.package)
         self.state.event(self.session, "operation_started", operation="launch")
         extras = []
+        if "probe" in self.data.get("required", []):
+            if not self.package.endswith((".qa", ".lab", ".connectionqa")):
+                raise LabError("probe_denied", "Probes require a QA identity")
+            self.data.update(probe_run=secrets.token_hex(16), probe_seq=0,
+                             probe_launch=self.data.get("probe_launch", 0) + 1)
+            self.save()
+            extras.extend(["--es", "android_lab_run", self.data["probe_run"]])
         if marker is not None:
             if not self.package.startswith("com.androidlab.canary.") or not re.fullmatch(r"[A-Za-z0-9-]{1,40}", marker):
                 raise LabError("invalid_marker", "Only a synthetic canary can receive a qualification marker")
-            extras = ["--es", "lab_marker", marker]
+            extras.extend(["--es", "lab_marker", marker])
+        if self.data["route"] == "supervised":
+            self.assert_bound()
+            if self.cancelled():
+                raise LabError("cancelled", "Cancelled before launch")
         result = self.shell("am", "start", "--user", "0", "-W", "--display", str(self.display),
                             "-n", self.package + "/" + activity, *extras, timeout=25)
         if any(line.startswith(("Error", "Exception")) for line in result.splitlines()):
@@ -392,6 +446,8 @@ class DeviceSession:
         self.check_transport()
         for artifact in reversed(self.data.get("packages", [])):
             package = artifact["package"]
+            if artifact.get("install_state") == "removed":
+                continue
             if artifact.get("install_state") != "confirmed":
                 raise LabError("install_ownership_uncertain", "A lost install response requires owner reconciliation", uncertain=True)
             if self.installed(package):
@@ -401,5 +457,7 @@ class DeviceSession:
                 code, outcome = self.shell("pm", "uninstall", "--user", "0", package, timeout=30, check=False)
                 if code or "Success" not in outcome.splitlines() or self.installed(package):
                     raise LabError("cleanup_failed", "Owned package removal could not be verified", uncertain=True)
+            artifact["install_state"] = "removed"
+            self.save()
         if self.data.get("tree_path"):
             self.shell("rm", "-f", self.data["tree_path"])

@@ -35,6 +35,8 @@ def read_apk(path, config, *, stage=None):
     if not certs:
         raise LabError("bad_signature", "APK signature identity could not be verified")
     manifest = run([config.build_tool("aapt"), "dump", "xmltree", path, "AndroidManifest.xml"], timeout=30)
+    if re.search(r"android:sharedUserId\b", manifest):
+        raise LabError("shared_uid", "Shared-user packages cannot be isolated")
     # aapt badging can omit instrumentation declared in the binary manifest.
     instruments = []
     for record in re.split(r"(?m)^\s*E: instrumentation\b[^\n]*\n", manifest)[1:]:

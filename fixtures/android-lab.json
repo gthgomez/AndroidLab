@@ -10,9 +10,12 @@
         {"op": "assert_display"},
         {"op": "assert_text", "text": "ANDROID LAB AUTOMATION CANARY"},
         {"op": "assert_text", "text": "Count: 0"},
+        {"op": "assert_metric", "name": "count", "min": 0, "max": 0},
         {"op": "tap", "text": "Increment"},
         {"op": "assert_text", "text": "Count: 1"},
+        {"op": "assert_metric", "name": "count", "min": 1, "max": 1},
         {"op": "relaunch"},
+        {"op": "assert_metric", "name": "count", "min": 1, "max": 1},
         {"op": "assert_text", "text": "Count: 1"},
         {"op": "screenshot"}
       ]

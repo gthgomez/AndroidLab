@@ -90,10 +90,12 @@ class Broker:
                                 "suites": {**project.manifest.get("suites", {}), **local.get("suites", {})}}
         return project
 
-    def start(self, path, name, *, interactive=False, on_session=None):
+    def start(self, path, name, *, interactive=False, on_session=None, required_route=None):
         project = self.project(path)
         suite = project.suite(name)
         plan = self.plan(suite)
+        if required_route is not None and plan["route"] != required_route:
+            raise LabError("route_changed", f"Required {required_route}, got {plan['route']}")
         route, device = plan["route"], plan["device"]
         resources = device["resources"].copy() if device else []
         if route == "host" or (device and not suite.get("prebuilt", False)):
@@ -140,7 +142,7 @@ class Broker:
                 else:
                     for step in suite["steps"]:
                         self.step_locked(session, data, step)
-                    asserted = any(e.get("assertion") is True and e.get("operation") in ("assert_text", "assert_absent")
+                    asserted = any(e.get("assertion") is True and e.get("operation") in ("assert_text", "assert_absent", "assert_metric", "assert_progress")
                                    for e in self.state.events(session))
                     data.update(execution="finished", functional="passed" if asserted else "unverified",
                                 evidence="complete" if asserted else "partial")
@@ -192,6 +194,8 @@ class Broker:
         physical = route in ("personal", "exclusive")
         if physical:
             self.physical_policy(device, suite["requires"], artifact)
+        if "probe" in suite["requires"] and not artifact["package"].endswith((".qa", ".lab", ".connectionqa")):
+            raise LabError("probe_denied", "Probes require a separate QA package")
         data["artifact"] = artifact
         test = None
         test_path = directory / "test.apk"
@@ -334,7 +338,17 @@ class Broker:
         if data["route"] in ("personal", "exclusive"):
             self.physical_policy(data["device"], data["required"], data["artifact"])
         self.state.event(session, "operation_started", operation=operation)
-        result = DeviceSession(self.platform, self.state, session, data, self.directory(session)).action(step)
+        work = DeviceSession(self.platform, self.state, session, data, self.directory(session))
+        if operation in ("probe", "assert_metric", "assert_progress"):
+            from .probes import observe
+
+            def recheck():
+                if data["route"] in ("personal", "exclusive"):
+                    self.physical_policy(data["device"], data["required"], data["artifact"])
+
+            result = observe(work, step, recheck)
+        else:
+            result = work.action(step)
         self.state.event(session, "operation_finished", operation=operation, assertion=result.get("assertion", False))
         return result
 

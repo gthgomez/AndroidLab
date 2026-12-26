@@ -112,7 +112,10 @@ class StateTests(unittest.TestCase):
         self.assertEqual({"phone"}, set(State(self.home).invalidated()))
         with self.assertRaisesRegex(LabError, "latest invalidation"):
             self.state.accept_qualification("phone", time.time() - 1)
-        self.state.accept_qualification("phone", time.time())
+        boundary = self.state.invalidated()["phone"]
+        with self.assertRaises(LabError):
+            self.state.accept_qualification("phone", boundary)
+        self.state.accept_qualification("phone", boundary + 1)
         self.assertIn("phone", self.state.invalidated())
 
     def test_two_transports_share_a_lease_and_invalidation(self):

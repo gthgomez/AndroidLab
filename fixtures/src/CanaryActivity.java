@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 public final class CanaryActivity extends Activity {
     private static final int LOG_LIMIT_BYTES = 64 * 1024;
 
+    private int sequence;
     private TextView status;
     private TextView counter;
     private TextView touch;
@@ -241,6 +242,19 @@ public final class CanaryActivity extends Activity {
 
     private void record(String event, String key, Object value) {
         try {
+            String run = getIntent().getStringExtra("android_lab_run");
+            if (run != null && run.matches("[0-9a-f]{32}")) {
+                JSONObject snapshot = new JSONObject()
+                        .put("run", run).put("display", actualDisplay()).put("seq", ++sequence)
+                        .put("metrics", new JSONObject().put("count", count).put("ready", 1));
+                File tmp = new File(getFilesDir(), "android-lab.tmp");
+                try (FileOutputStream sink = new FileOutputStream(tmp)) {
+                    sink.write(snapshot.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                if (!tmp.renameTo(new File(getFilesDir(), "android-lab.json"))) {
+                    throw new IOException("Cannot publish observation");
+                }
+            }
             JSONObject row = new JSONObject()
                     .put("event", event)
                     .put("uptime_ms", SystemClock.uptimeMillis())

@@ -1,0 +1,31 @@
+name: Isolated Android fixtures
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare disposable AOSP guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown "$USER":kvm /dev/kvm
+          image='system-images;android-34;default;x86_64'
+          sdkmanager "$image" 'platforms;android-34' 'build-tools;35.0.0' emulator
+          echo no | avdmanager create avd --name LabFixture --package "$image" --device pixel_2
+          python fixtures/build.py --api 34 --build-tools 35.0.0
+      - name: Exercise UI, storage and deliberately failing control
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_LAB_HOME="$RUNNER_TEMP/lab"
+          mkdir -p "$ANDROID_LAB_HOME"
+          echo '{"emulator_gpu":"swiftshader","budget":{"emulator_ram_mib":2048}}' > "$ANDROID_LAB_HOME/config.json"
+          python scripts/test_runtime.py

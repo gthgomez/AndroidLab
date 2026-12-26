@@ -30,6 +30,9 @@ class State:
                     resource TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id)
                 );
                 CREATE TABLE IF NOT EXISTS invalidated (alias TEXT PRIMARY KEY, failures_since REAL);
+                CREATE TABLE IF NOT EXISTS supervised_plans (
+                    alias TEXT PRIMARY KEY, plan_id TEXT NOT NULL, binding TEXT NOT NULL, expires REAL NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS events (
                     seq INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id),
                     at REAL NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL
@@ -51,12 +54,26 @@ class State:
         finally:
             db.close()
 
-    def acquire(self, resources, duration, data):
+    def propose(self, alias, binding):
+        plan_id = secrets.token_hex(16)
+        with self.connect() as db:
+            db.execute("DELETE FROM supervised_plans WHERE expires <= ?", (time.time(),))
+            db.execute("INSERT OR REPLACE INTO supervised_plans VALUES (?, ?, ?, ?)",
+                       (alias, plan_id, binding, time.time() + 180))
+        return plan_id
+
+    def acquire(self, resources, duration, data, *, plan_id=None):
         session = secrets.token_hex(16)
         token = secrets.token_urlsafe(32)
         try:
             with self.connect() as db:
                 db.execute("BEGIN IMMEDIATE")
+                if data.get("route") == "supervised":
+                    claimed = db.execute(
+                        "DELETE FROM supervised_plans WHERE alias=? AND plan_id=? AND binding=? AND expires>?",
+                        (data["planned_device"], plan_id, data["plan"]["fingerprint"], time.time()))
+                    if claimed.rowcount != 1:
+                        raise LabError("plan_changed", "Plan expired, changed, revoked or already used")
                 db.execute("INSERT INTO sessions VALUES (?, ?, 'active', ?, 0, ?)",
                            (session, self.token_hash(token), time.time() + duration, json.dumps(data)))
                 db.executemany("INSERT INTO leases VALUES (?, ?)", [(r, session) for r in set(resources)])
@@ -146,6 +163,7 @@ class State:
 
     def revoke(self, alias):
         with self.connect() as db:
+            db.execute("DELETE FROM supervised_plans WHERE alias=?", (alias,))
             db.execute("INSERT OR REPLACE INTO invalidated VALUES (?, ?)", (alias, time.time()))
             db.execute(
                 "UPDATE sessions SET cancelled = 1 WHERE status = 'active' AND json_extract(data, '$.planned_device') = ?",

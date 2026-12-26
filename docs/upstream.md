@@ -1,5 +1,17 @@
 # Upstream audit
 
+## What we control
+
+Android Lab owns the Apache-2.0 Python broker, planner, SQLite journal, MCP server, CLI, probe format, fixtures and assertions. The Flowframe repository owns its adapter. A supervised run uses the installed SDK and the local Python standard library. It needs no hosted phone farm, commercial automation API, persistent phone agent or display server. The scrcpy adapter is optional and separate.
+
+| External dependency | Source-available alternative or tradeoff |
+|---|---|
+| Google-distributed SDK packages | Check the [SDK terms](https://developer.android.com/studio/terms) and component notices. For transport, build [AOSP ADB](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/README.md) or evaluate [Debian adb](https://packages.debian.org/stable/adb) on Linux. ADB alone does not replace the build tools or emulator. Recheck transport pinning, wireless pairing and package inspection with any replacement. |
+| Vendor images and handset firmware | Use a [source-built Android virtual device](https://source.android.com/docs/setup/test/avd) for repeatable fixtures. [AOSP licensing varies by component](https://source.android.com/docs/setup/contribute/licenses). Keep hardware checks for Samsung firmware, audio output, radios and GPU behavior. AOSP cannot reproduce the vendor stack exactly. |
+| Windows and hosted CI | The fixture workflow can be repeated on a local Linux/KVM host with an SDK, JDK and AVD using `python scripts/test_runtime.py`. The PowerShell installer and Windows display integration are separate. Validate a replacement toolchain before relying on it for device access. |
+
+## Components
+
 These dispositions come from inspection of upstream documentation, selected source and release metadata. Feature claims are candidates for runtime qualification. This repository does not bundle upstream binaries.
 
 | Component | License and disposition |
