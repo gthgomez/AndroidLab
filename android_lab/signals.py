@@ -66,6 +66,8 @@ def signal(payload, rate, path):
 def diagnose(rows):
     flags = set()
     counters = ("frames", "posts", "callbacks", "trimmed", "missing", "dropped")
+    if rows and all("stretched" in row for row in rows):
+        counters += ("stretched",)
     delta = dict.fromkeys(counters, 0)
     start = None
     pairs = 0
@@ -96,6 +98,8 @@ def diagnose(rows):
             start = b
     if not pairs:
         flags.add("insufficient_samples")
+    if delta.get("stretched"):
+        flags.add("stretched")
     for key in ("missing", "dropped", "trimmed"):
         if delta[key]:
             flags.add(key)
@@ -190,7 +194,7 @@ def render(directory, timeline):
             m = e["metrics"]
             text = "  ".join(f"{k}={m[k]}" for k in ("play","paused","speed","mode","output_hint","mix_shared",
                              "media_volume","frames","posts",
-                             "callbacks","queued","trimmed","missing","dropped") if k in m)
+                             "callbacks","queued","trimmed","missing","dropped","stretched") if k in m)
             body = html.escape(text)
         else:
             body = "<b>"+html.escape(json.dumps(e["command"]))+"</b>"
@@ -236,5 +240,5 @@ def compare(before, after):
         pairs.append({"mode": x["mode"], "speed": x["speed"], "before": x["flags"], "after": y["flags"],
                       "boundary_mean_abs": [seam(x), seam(y)],
                       "routes": [x.get("route"), y.get("route")],
-                      "changes": {k: y["delta"][k]-x["delta"][k] for k in x["delta"]}})
+                      "changes": {k: y["delta"][k]-x["delta"][k] for k in x["delta"] if k in y["delta"]}})
     return {"before": a["sha256"], "after": b["sha256"], "windows": pairs}

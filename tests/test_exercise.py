@@ -129,6 +129,11 @@ class ExerciseTest(unittest.TestCase):
             with self.assertRaises(LabError):
                 signal(invalid, 48000, self.dir/"bad.wav")
 
+    def test_low_queue_compensation_is_distinct_from_underruns(self):
+        delta, flags = diagnose([sample(stretched=80), sample(1400000, stretched=230)])
+        self.assertEqual((delta["stretched"], delta["missing"]), (150, 0))
+        self.assertEqual(flags, {"stretched"})
+
     def test_gaps_clicks_silence_and_freeze(self):
         spike = struct.pack("<hh", 0, 24000)
         src = b"\0"*4 + spike + b"\0"*4096 + spike

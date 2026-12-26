@@ -120,6 +120,9 @@ class SupervisorTests(unittest.TestCase):
     def test_no_log_text_or_foreign_keys(self):
         raw = "ignored title\nfoo\n" + "gameplay completed=88 secret=19 path=bogus queuedFrames=345"
         self.assertEqual([{"completed": 88, "queuedFrames": 345}], numeric_audio(raw))
+        self.assertEqual([{"stepP99us": 15550, "stretchFrames": 500, "hintActive": 1}],
+                         numeric_audio("gameplay completed=not_numeric stepP99us=15550 "
+                                       "stretchFrames=500 hintActive=1 unknown7=99"))
         work = Mock(spec=DeviceSession, package="other", assert_bound=Mock())
         with self.assertRaises(LabError):
             inspect_app(work, False)
