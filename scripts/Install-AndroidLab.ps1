@@ -14,7 +14,7 @@ $source = Split-Path -Parent $PSScriptRoot
 $pathItems = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
 $old = if (Test-Path -LiteralPath $receiptPath) { Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json }
 $files = @('run_lab.py', 'android-lab.cmd', 'LICENSE') + @(
-    'common','config','project','probes','supervised','state','planner','artifact','platform','device','broker','cli','mcp','__init__' |
+    'common','config','project','probes','exercise','signals','supervised','state','planner','artifact','platform','device','broker','cli','mcp','__init__' |
     ForEach-Object { "android_lab\$_.py" }
 )
 if ($Uninstall) {

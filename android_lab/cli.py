@@ -39,13 +39,22 @@ def parser():
     mode = sub.add_mutually_exclusive_group(required=True)
     mode.add_argument("--observe-apk", type=Path, help="Existing app, numeric diagnostics only")
     mode.add_argument("--project", help="Prebuilt isolated QA project")
+    mode.add_argument("--update-apk", type=Path, help="Persistent in-place update of the idle Flowframe debug app")
+    sub.add_argument("--from-apk", type=Path, help="Exact currently installed APK for --update-apk")
     sub.add_argument("--suite", default="phone-playback")
     sub.add_argument("--launch", action="store_true", help="Bring the reviewed existing app forward")
     sub.add_argument("--seconds", type=int, default=0, help="Observe foreground app for up to 60 seconds")
+    sub.add_argument("--live", action="store_true", help="Print fresh app metrics to stderr")
+    sub.add_argument("--interactive", action="store_true", help="Read bounded QA commands from local stdin")
+    sub.add_argument("--allow-mix", action="store_true", help="Allow app-only Android playback consent prompt")
+    sub.add_argument("--replay", type=Path, help="Replay a saved QA workflow against the same package")
     sub.add_argument("--confirm", help="Run the matching plan after owner confirmation for this task")
     sub = commands.add_parser("qualify")
     sub.add_argument("--device", required=True)
     sub.add_argument("--evidence", required=True, help="Local operator-reviewed qualification record")
+    sub = commands.add_parser("compare", help="Compare recorded windows from two local sessions")
+    sub.add_argument("before")
+    sub.add_argument("after")
     sub = commands.add_parser("artifact")
     sub.add_argument("path")
     sessions = commands.add_parser("sessions").add_subparsers(dest="session_command", required=True)
@@ -136,6 +145,9 @@ def execute(broker, args):
         except ValueError as err:
             raise LabError("bad_json", "Operation must be a JSON object") from err
         return broker.step(args.session, os.environ.get("ANDROID_LAB_SESSION_TOKEN"), operation)
+    if command == "compare":
+        from .signals import compare
+        return compare(broker.report(args.before), broker.report(args.after))
     if command == "supervise":
         from .supervised import supervise
         return supervise(broker, args)

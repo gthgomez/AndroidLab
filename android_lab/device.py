@@ -280,8 +280,12 @@ class DeviceSession:
                 self.data["packages"].remove(ownership)
                 self.save()
                 raise
+        # Android Gradle's ABI-targeted lab builds are marked testOnly.
+        test_apk = artifact["instrumentation"] or (
+            self.data.get("route") == "supervised" and package.endswith(".lab")
+        )
         code, output = self.adb("install", "-R", "--user", "0", "--no-streaming",
-                                *(["-t"] if artifact["instrumentation"] else []), staged, timeout=60, check=False)
+                                *(["-t"] if test_apk else []), staged, timeout=60, check=False)
         denied = re.search(r"\b(INSTALL_(?:FAILED|PARSE_FAILED)_[A-Z0-9_]+)\b", output)
         if code and denied:
             self.data["packages"].remove(ownership)
