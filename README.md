@@ -14,6 +14,8 @@ android-lab doctor
 android-lab devices list
 ```
 
+For reproducible APK inspection set `"build_tools": "36.0.0"` in local `config.json`. A missing pinned version fails the check. Without a pin the broker searches installed versions from newest to oldest.
+
 Use `-AvdHome` for a custom AVD store. For a terminal that was open before installation, re-open it or run the installed shim directly under `%LOCALAPPDATA%\AndroidLab\install`. No third-party Python packages are required. Optional `scripts/Install-Scrcpy.ps1` verifies and installs the pinned Windows release without running a device session.
 
 ## Owner-directed phone testing

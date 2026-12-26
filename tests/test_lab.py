@@ -167,6 +167,31 @@ class PolicyTests(unittest.TestCase):
         project = Project(Path("."), {"suites": {"ui": {"steps": [{"op": "tap", "text": "Increment"}]}}}, [])
         self.assertIn("inspect", project.suite("ui")["requires"])
 
+    def test_pre_install_interrupt_does_not_claim_ownership(self):
+        with tempfile.TemporaryDirectory() as temp:
+            apk = Path(temp) / "fixture.apk"
+            apk.write_bytes(b"qa-fixture")
+            data = {"route": "supervised"}
+            device = DeviceSession(Mock(), Mock(), "session", data, Path(temp))
+            with patch.object(device, "check_transport"), patch.object(device, "installed", return_value=False), \
+                    patch.object(device, "cancelled", return_value=False), patch.object(device, "adb") as adb, \
+                    patch.object(device, "check_owner", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                device.install(self.artifact | {"sha256": digest(apk)}, apk)
+            self.assertEqual([], data["packages"])
+            adb.assert_not_called()
+
+    def test_build_tools_pin_uses_exact_installed_version(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Config(Path(temp), {"sdk": temp, "build_tools": "36.0.0"})
+            for v in ("36.0.0", "37.0.0"):
+                tool = Path(temp) / "build-tools" / v / "aapt"
+                tool.parent.mkdir(parents=True)
+                tool.touch()
+            self.assertEqual("36.0.0", config.build_tool("aapt", "").parent.name)
+            config.settings["build_tools"] = "35.0.0"
+            with self.assertRaises(LabError):
+                config.build_tool("aapt", "")
+
     def test_definite_install_refusal_cannot_own_other_packages(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)

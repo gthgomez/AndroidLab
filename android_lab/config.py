@@ -51,7 +51,10 @@ class Config:
     def build_tool(self, name, windows_suffix=".exe"):
         versions = sorted((p for p in (self.sdk / "build-tools").glob("*") if p.name.split(".")[0].isdigit()),
                           key=lambda p: tuple(int(n) for n in p.name.split(".") if n.isdigit()), reverse=True)
+        pinned = self.settings.get("build_tools")
         for directory in versions:
+            if pinned is not None and directory.name != pinned:
+                continue
             path = directory / (name + (windows_suffix if os.name == "nt" else ""))
             if path.is_file():
                 return path

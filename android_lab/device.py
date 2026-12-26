@@ -276,7 +276,7 @@ class DeviceSession:
         if self.data.get("route") == "supervised":
             try:
                 self.check_owner()
-            except LabError:
+            except (LabError, KeyboardInterrupt):
                 self.data["packages"].remove(ownership)
                 self.save()
                 raise

@@ -26,20 +26,26 @@ jobs:
             echo "$key=${!key}" >> "$GITHUB_ENV"
           done
           image='system-images;android-34;default;x86_64'
-          sdkmanager "$image" 'platforms;android-34' 'build-tools;35.0.0' emulator
+          sdkmanager "$image" 'platforms;android-34' 'build-tools;36.0.0' emulator
           echo no | avdmanager create avd --name LabFixture --package "$image" --device pixel_2 \
             --path "$ANDROID_AVD_HOME/LabFixture.avd"
           avdmanager list avd -c
           test -s "$ANDROID_AVD_HOME/LabFixture.avd/config.ini"
           test -s "$ANDROID_AVD_HOME/LabFixture.ini"
-          python fixtures/build.py --api 34 --build-tools 35.0.0
+          python fixtures/build.py --api 34 --build-tools 36.0.0
       - name: Exercise UI, storage and deliberately failing control
         shell: bash
         run: |
           set -euo pipefail
           export ANDROID_LAB_HOME="$RUNNER_TEMP/lab"
           mkdir -p "$ANDROID_LAB_HOME"
-          echo '{"emulator_gpu":"swiftshader","budget":{"emulator_ram_mib":2048}}' > "$ANDROID_LAB_HOME/config.json"
+          echo '{"build_tools":"36.0.0","emulator_gpu":"swiftshader","budget":{"emulator_ram_mib":2048}}' > "$ANDROID_LAB_HOME/config.json"
+          # Show label formats only for the disposable, synthetic APK.
+          for tool in "$ANDROID_HOME"/build-tools/*/lib/apksigner.jar; do
+            echo "$(basename "$(dirname "$(dirname "$tool")")")"
+            java -jar "$tool" verify --print-certs fixtures/build/automation.apk \
+              | awk -F: '/certificate SHA-256 digest/ {print $1}'
+          done
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -list-avds
           python -B run_lab.py plan --project fixtures --suite ui
