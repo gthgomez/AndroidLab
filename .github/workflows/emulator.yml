@@ -16,6 +16,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sudo chown "$USER":kvm /dev/kvm
           image='system-images;android-34;default;x86_64'
           sdkmanager "$image" 'platforms;android-34' 'build-tools;35.0.0' emulator
