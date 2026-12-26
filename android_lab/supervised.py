@@ -13,7 +13,7 @@ from .platform import EMU_SERIAL
 
 # Numeric, app-specific fields only. No paths, ROM titles, log text, URIs or identifiers.
 FIELDS = frozenset("""
-speedFactor playbackMode completed fresh posted reused skipped lockP95us drawAndPostP95us unavailable canvasFailed
+speedFactor playbackMode hintActive stepP99us gapP99us stretchFrames completed fresh posted reused skipped lockP95us drawAndPostP95us unavailable canvasFailed
 guestCycles wallNanos discardedWallNanos stream queuedFrames underrunCallbacks underrunFrames
 overflowEvents droppedFrames trimEvents trimmedFrames callbackCount maxCallbackNanos bufferFrames
 unavailableAudioFrames disconnected queued_frames_discarded overflow_dropped_frames trimmed_frames
@@ -29,7 +29,7 @@ def numeric_audio(raw):
         match = re.match(r"(gameplay completed=|audio stream stopped: |audio startup: )", line)
         if not match:
             continue
-        numbers = {k: int(v) for k, v in re.findall(r"\b([a-zA-Z_]+)=(-?\d{1,18})\b", line) if k in FIELDS}
+        numbers = {k: int(v) for k, v in re.findall(r"\b([a-zA-Z_][a-zA-Z_0-9]*)=(-?\d{1,18})\b", line) if k in FIELDS}
         if numbers:
             rows.append(numbers)
     return rows[-32:]
