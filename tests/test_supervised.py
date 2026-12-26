@@ -4,6 +4,7 @@ import unittest
 
 from unittest.mock import Mock, patch
 
+from android_lab.artifact import signer_digests
 from android_lab.broker import Broker
 from android_lab.cli import execute, parser
 from android_lab.common import LabError
@@ -89,6 +90,19 @@ class SupervisorTests(unittest.TestCase):
     def test_no_mcp_owner_grant(self):
         with self.assertRaises(LabError):
             invoke(self.b, "lab_supervise", {})
+
+    def test_old_and_sdk_ranged_signer_labels(self):
+        a, b = "a" * 64, "b" * 64
+        digest = " certificate SHA-256 digest: "
+        stamp = "Source Stamp Signer" + digest + b
+        old = "Signer #1" + digest + a
+        lower = "Signer (minSdkVersion=28, maxSdkVersion=32)" + digest + b
+        upper = "Signer (minSdkVersion=33 (dev release=true), maxSdkVersion=2147483647)" + digest + a
+        self.assertEqual([a], signer_digests(old + "\n" + stamp))
+        self.assertEqual([a, b], signer_digests(lower + "\n" + upper))
+        for text in (stamp, old[:-1], old + "\nSigner (other)" + digest + b, old.replace("certificate", "public key")):
+            with self.assertRaises(LabError):
+                signer_digests(text)
 
     def test_reject_malformed_package_and_shared_uid(self):
         work = DeviceSession(Mock(), self.state, "", {"artifact": {"package": "com.test.lab"}}, None)
