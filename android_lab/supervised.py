@@ -35,6 +35,32 @@ def numeric_audio(raw):
     return rows[-32:]
 
 
+def player_state(work, uid):
+    """Return process counts and Android scheduling state only, never PIDs or UID."""
+    status, pids = work.shell("pidof", FLOWFRAME, check=False)
+    processes = None
+    if status == 1 and not pids.strip():
+        processes = 0
+    elif not status and re.fullmatch(r"\d+(?:\s+\d+)*", pids.strip()):
+        processes = len(pids.split())
+    code, state = work.shell("cmd", "activity", "get-uid-state", uid, check=False)
+    match = re.fullmatch(r"(\d{1,2}) \((?:PROCESS_STATE_)?([A-Z_]+)\)", state.strip())
+    cached = ("CACHED_EMPTY", "CACHED_ACTIVITY", "CACHED_ACTIVITY_CLIENT", "CACHED_RECENT")
+    label = match[2] if not code and match else None
+    return {"processes": processes,
+            "uid_state": int(match[1]) if label else None,
+            "cached": label in cached if label else None,
+            "stopped": label == "NONEXISTENT" if label else None}
+
+
+def idle_player(work, uid):
+    state = player_state(work, uid)
+    # A cached Activity can stay resident long after a user leaves the
+    # player. Only allow an unambiguous cached or fully stopped process.
+    return ((state["processes"] == 0 and state["stopped"] is True)
+            or (state["processes"] == 1 and state["cached"] is True))
+
+
 def inspect_app(work, foreground):
     """Existing install is never added to the broker's cleanup ledger."""
     work.assert_bound()
@@ -47,12 +73,13 @@ def inspect_app(work, foreground):
     code, result = work.shell("run-as", work.package, "test", "-s", "cache/rom-smoke.gba", check=False)
     cached = True if code == 0 else False if code == 1 and not result.strip() else None
     work.check_owner()
+    player = player_state(work, uid)
     raw = work.shell("logcat", "-b", "main", "-d", "-t", "5000", "--uid=" + uid,
                      "-v", "raw", "-s", "FlowframeEmu:I", "GbaApuAudio:D")
     work.assert_bound()
     if foreground:
         work.placement()
-    return {"cache_probe_present": cached, "recent_audio": numeric_audio(raw)}
+    return {"player": player, "cache_probe_present": cached, "recent_audio": numeric_audio(raw)}
 
 
 def select(broker, alias):
@@ -91,6 +118,8 @@ def update_player(work, old, new, staged):
     if not work.installed_bytes_match(old) or digest(staged) != new["sha256"]:
         raise LabError("artifact_changed", "Expected source or replacement APK changed")
     uid = work.isolated_uid()
+    if not idle_player(work, uid):
+        raise LabError("player_running", "Exit Flowframe before updating the installed app")
     work.data.update(update_state="pending", update_uid=uid)
     work.save()
     work.state.event(work.session, "update_started")
@@ -100,8 +129,7 @@ def update_player(work, old, new, staged):
         work.check_owner()
         if not work.installed_bytes_match(old) or work.isolated_uid() != uid or digest(staged) != new["sha256"]:
             raise LabError("artifact_changed", "Player or replacement changed before dispatch")
-        status, result = work.shell("pidof", FLOWFRAME, check=False)
-        if status != 1 or result.strip():
+        if not idle_player(work, uid):
             raise LabError("player_running", "Exit Flowframe before updating the installed app")
         if work.cancelled():
             raise LabError("cancelled", "Update cancelled before install")
@@ -210,6 +238,7 @@ def supervised_plan(broker, args):
             "allow_mix": args.allow_mix, "timeout": 150 if existing else min(suite["timeout"], 300 if "exercise" in required else 150)}
     if args.update_apk:
         plan["previous_artifact"] = old
+        plan["idle_policy"] = "stopped_or_cached"
     # Bind a local confirmation to the exact app, operations, device, connection and boot.
     binding = json.dumps([plan, device["identity"], device["transport_id"], boot], sort_keys=True)
     plan["fingerprint"] = hashlib.sha256(binding.encode()).hexdigest()

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from android_lab.cli import parser
 from android_lab.common import LabError, digest
-from android_lab.supervised import check_update, update_player, supervised_plan, reconcile_update, FLOWFRAME
+from android_lab.supervised import check_update, update_player, supervised_plan, reconcile_update, idle_player, FLOWFRAME
 
 
 class UpgradeTest(TestCase):
@@ -18,10 +18,37 @@ class UpgradeTest(TestCase):
                         signers=["original"], sha256="old")
         self.new = self.old | {"sha256": digest(self.path)}
         self.work = Mock(data={})
-        self.work.shell.return_value = (1, "")
+        self.work.shell.side_effect = self.stopped
         self.work.adb.return_value = (0, "Success\n")
         self.work.isolated_uid.return_value = "10151"
         self.work.cancelled.return_value = False
+
+    @staticmethod
+    def stopped(*args, **kwargs):
+        return (1, "") if args[0] == "pidof" else (0, "20 (NONEXISTENT)")
+
+    def test_idle_requires_consistent_process_and_uid_state(self):
+        for pid, state, expected in [
+            ((1, ""), (0, "20 (NONEXISTENT)"), True),
+            ((0, "2124"), (0, "16 (CACHED_ACTIVITY)"), True),
+            ((0, "2124"), (0, "19 (CACHED_EMPTY)"), True),
+            ((0, "2124"), (0, "2 (TOP)"), False),
+            ((0, "2124"), (0, "10 (SERVICE)"), False),
+            ((0, "2124"), (0, "16 (UNKNOWN)"), False),
+            ((0, "12 34"), (0, "16 (CACHED_ACTIVITY)"), False),
+            ((0, "2124"), (1, "16 (CACHED_ACTIVITY)"), False),
+            ((1, ""), (0, "16 (CACHED_ACTIVITY)"), False),
+            ((0, "2124"), (0, "20 (NONEXISTENT)"), False),
+            ((1, "bad pid"), (0, "20 (NONEXISTENT)"), False),
+        ]:
+            self.work.shell.side_effect = [pid, state]
+            self.assertEqual(idle_player(self.work, "10151"), expected)
+
+    def test_resumed_after_first_cached_check(self):
+        self.work.shell.side_effect = [(0, "21"), (0, "16 (CACHED_ACTIVITY)"), (0, "21"), (0, "2 (TOP)")]
+        with self.assertRaises(LabError):
+            self.apply()
+        self.work.adb.assert_not_called()
 
     def apply(self):
         update_player(self.work, self.old, self.new, self.path)
@@ -41,10 +68,10 @@ class UpgradeTest(TestCase):
                 check_update(self.old, self.new | change)
 
     def test_busy_or_changed_source_never_mutates(self):
-        self.work.shell.return_value = (0, "2124")
+        self.work.shell.side_effect = [(0, "2124"), (0, "2 (TOP)")]
         with self.assertRaises(LabError):
             self.apply()
-        self.work.shell.return_value = (1, "")
+        self.work.shell.side_effect = self.stopped
         self.work.installed_bytes_match.return_value = False
         with self.assertRaises(LabError):
             self.apply()
