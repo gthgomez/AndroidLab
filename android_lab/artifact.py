@@ -10,10 +10,12 @@ from .common import ACTIVITY, PACKAGE, LabError, digest, run
 
 def signer_digests(verified):
     """Parse only APK signer certificates from successful apksigner verify output."""
-    label = r"Signer (?:#\d+|\(minSdkVersion=\d+(?: \(dev release=true\))?, maxSdkVersion=\d+\))"
+    numbered = r"Signer (?:#\d+|\(minSdkVersion=\d+(?: \(dev release=true\))?, maxSdkVersion=\d+\))"
+    # Build Tools 37 labels signers by their verified APK signature scheme.
+    label = rf"(?:{numbered}|V(?:1|2|3\.0|3\.1) Signer:)"
     digests = []
     for line in verified.splitlines():
-        if line.startswith("Signer ") and " certificate SHA-256 digest:" in line:
+        if re.match(r"(?:Signer |V\S+ Signer\b)", line) and " certificate SHA-256 digest:" in line:
             match = re.fullmatch(label + r" certificate SHA-256 digest:\s*([0-9a-f]{64})", line)
             if not match:
                 raise LabError("bad_signature", "Unrecognized APK signer identity")

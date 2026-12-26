@@ -100,6 +100,10 @@ class SupervisorTests(unittest.TestCase):
         upper = "Signer (minSdkVersion=33 (dev release=true), maxSdkVersion=2147483647)" + digest + a
         self.assertEqual([a], signer_digests(old + "\n" + stamp))
         self.assertEqual([a, b], signer_digests(lower + "\n" + upper))
+        for scheme in ("V1", "V2", "V3.0", "V3.1"):
+            self.assertEqual([a], signer_digests(scheme + " Signer:" + digest + a))
+        with self.assertRaises(LabError):
+            signer_digests(old + "\nVunknown Signer:" + digest + b)
         for text in (stamp, old[:-1], old + "\nSigner (other)" + digest + b, old.replace("certificate", "public key")):
             with self.assertRaises(LabError):
                 signer_digests(text)

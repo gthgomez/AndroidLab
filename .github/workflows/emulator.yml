@@ -26,7 +26,7 @@ jobs:
             echo "$key=${!key}" >> "$GITHUB_ENV"
           done
           image='system-images;android-34;default;x86_64'
-          sdkmanager "$image" 'platforms;android-34' 'build-tools;36.0.0' emulator
+          sdkmanager "$image" 'platforms;android-34' 'build-tools;36.0.0' 'build-tools;37.0.0' emulator
           echo no | avdmanager create avd --name LabFixture --package "$image" --device pixel_2 \
             --path "$ANDROID_AVD_HOME/LabFixture.avd"
           avdmanager list avd -c
@@ -40,12 +40,18 @@ jobs:
           export ANDROID_LAB_HOME="$RUNNER_TEMP/lab"
           mkdir -p "$ANDROID_LAB_HOME"
           echo '{"build_tools":"36.0.0","emulator_gpu":"swiftshader","budget":{"emulator_ram_mib":2048}}' > "$ANDROID_LAB_HOME/config.json"
-          # Show label formats only for the disposable, synthetic APK.
-          for tool in "$ANDROID_HOME"/build-tools/*/lib/apksigner.jar; do
-            echo "$(basename "$(dirname "$(dirname "$tool")")")"
-            java -jar "$tool" verify --print-certs fixtures/build/automation.apk \
-              | awk -F: '/certificate SHA-256 digest/ {print $1}'
-          done
+          python -B - <<'PY'
+          from android_lab.artifact import read_apk
+          from android_lab.config import Config
+          config = Config.load()
+          apk = "fixtures/build/automation.apk"
+          before = read_apk(apk, config)
+          config.settings["build_tools"] = "37.0.0"
+          after = read_apk(apk, config)
+          if len(before["signers"]) != 1 or before["signers"] != after["signers"]:
+              raise SystemExit("Build Tools disagree on the synthetic APK signer")
+          print("Build Tools 36 and 37 verified the same APK signer")
+          PY
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -list-avds
           python -B run_lab.py plan --project fixtures --suite ui
