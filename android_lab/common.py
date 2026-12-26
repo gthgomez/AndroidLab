@@ -62,7 +62,7 @@ def within(root, value):
 
 def run(args, *, timeout=15, cwd=None, binary=False, env=None, check=True):
     try:
-        result = subprocess.run(list(map(str, args)), capture_output=True, timeout=timeout,
+        result = subprocess.run(list(map(str, args)), stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                                 cwd=cwd, env=env, creationflags=HIDDEN)
     except subprocess.TimeoutExpired as err:
         raise LabError("timeout", "Tool timed out; operation outcome may be uncertain", uncertain=True) from err

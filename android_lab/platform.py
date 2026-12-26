@@ -190,7 +190,7 @@ class Platform:
         if (not api.isdecimal() or not fingerprint or len(serial) < 5
                 or serial.lower() in ("unknown", "0123456789abcdef")):
             raise LabError("unknown_device", "Android firmware or SDK could not be identified")
-        sources = [Path(__file__).with_name(name) for name in ("platform.py", "device.py", "broker.py", "artifact.py", "planner.py", "state.py", "cli.py", "probes.py", "project.py", "supervised.py")]
+        sources = [Path(__file__).with_name(name) for name in ("platform.py", "common.py", "device.py", "broker.py", "artifact.py", "planner.py", "state.py", "cli.py", "probes.py", "project.py", "exercise.py", "signals.py", "supervised.py")]
         adb_version = self.adb("version").splitlines()
         return {"api": int(api), "fingerprint": fingerprint, "transport": device["transport"],
                 "device_identity": hashlib.sha256(("android-lab:physical:" + serial).encode()).hexdigest(),

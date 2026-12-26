@@ -21,7 +21,7 @@ SCHEMAS = {
     "lab_plan": ("Explain deterministic test routing", PLAN, ["project", "suite"]),
     "lab_run": ("Run a declared suite on the selected environment", PLAN, ["project", "suite"]),
     "lab_start": ("Open a scoped exploratory device session", PLAN, ["project", "suite"]),
-    "lab_step": ("Run a declared operation, including probe, assert_progress (names) or assert_metric (name, min/max, timeout)", SESSION | {"operation": {"type": "object"}}, ["session", "token", "operation"]),
+    "lab_step": ("Run a declared operation, including exercise (typed in-app actions), probe, assert_progress (names) or assert_metric (name, min/max, timeout)", SESSION | {"operation": {"type": "object"}}, ["session", "token", "operation"]),
     "lab_close": ("Cancel and clean up an open session", SESSION, ["session", "token"]),
     "lab_job": ("Get the result of a submitted Android Lab operation", {"job": STRING}, ["job"]),
     "lab_cancel_job": ("Request cancellation of an in-progress Android Lab operation", {"job": STRING}, ["job"]),

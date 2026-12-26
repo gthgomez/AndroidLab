@@ -330,7 +330,7 @@ class Broker:
     def step_locked(self, session, data, step):
         if self.state.cancelled(session):
             raise LabError("stale_session", "Session has expired or was cancelled")
-        if not isinstance(step, dict) or step.get("op") not in ACTIONS:
+        if not isinstance(step, dict) or not isinstance(step.get("op"), str) or step["op"] not in ACTIONS:
             raise LabError("invalid_operation", "Unknown broker operation")
         operation = step["op"]
         if ACTION_CAP.get(operation, operation) not in data["required"] or (operation == "tap" and "text" in step and "inspect" not in data["required"]):
@@ -339,7 +339,10 @@ class Broker:
             self.physical_policy(data["device"], data["required"], data["artifact"])
         self.state.event(session, "operation_started", operation=operation)
         work = DeviceSession(self.platform, self.state, session, data, self.directory(session))
-        if operation in ("probe", "assert_metric", "assert_progress"):
+        if operation == "exercise":
+            from .exercise import exercise
+            result = exercise(work, step, lambda: None)
+        elif operation in ("probe", "assert_metric", "assert_progress"):
             from .probes import observe
 
             def recheck():
@@ -421,6 +424,9 @@ class Broker:
                 raise LabError("build_recovery_pending", "Build interrupted; verify Gradle is idle before recovering")
             data["building"] = False
         work = DeviceSession(self.platform, self.state, session, data, self.directory(session))
+        if data.get("update_state") == "pending":
+            from .supervised import reconcile_update
+            reconcile_update(work)
         secondary = data.get("secondary")
         if secondary:
             self.stop_owned_process(secondary)
@@ -462,7 +468,7 @@ class Broker:
             self.stop_owned_process(emulator)
             wait_until(lambda: all(dev["serial"] != emulator["serial"] for dev in self.platform.devices(strict=True)),
                        30, "Managed emulator still appears in ADB inventory")
-        for name in ("app.apk", "test.apk", "private-display.mkv"):
+        for name in ("app.apk", "test.apk", "replacement.apk", "private-display.mkv"):
             (self.directory(session) / name).unlink(missing_ok=True)
 
     def close(self, session, token=None):
@@ -476,7 +482,11 @@ class Broker:
                 return self.report(session)
             data = row["data"]
             if data["execution"] in ("started", "ready"):
-                data["execution"] = "cancelled"
+                if data.get("update_state") == "pending":
+                    self.record_error(session, data, LabError(
+                        "update_unverified", "Interrupted replacement. Verify installed bytes first.", uncertain=True))
+                else:
+                    data["execution"] = "cancelled"
             self.cleanup_locked(session, data)
         return self.report(session)
 
@@ -500,7 +510,7 @@ class Broker:
             session = rows[0]["id"]
         row = self.state.get(session)
         fields = ("project", "revision", "suite", "plan", "backend", "artifact", "test_artifact", "execution",
-                  "functional", "safety", "evidence", "cleanup", "error")
+                  "functional", "safety", "evidence", "cleanup", "error", "recordings", "update_state")
         data = row["data"]
         return {"session": session, "state": row["status"], "expires": row["expires"],
                 "evidence_directory": str(self.directory(session)), **{k: data[k] for k in fields if k in data},

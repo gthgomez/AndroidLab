@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-EMULATOR = frozenset({"probe", "launch", "placement", "tap", "swipe", "text", "back", "inspect",
+EMULATOR = frozenset({"exercise", "probe", "launch", "placement", "tap", "swipe", "text", "back", "inspect",
                       "screenshot", "instrumentation"})
 PERSONAL = frozenset({"probe", "launch", "placement", "tap", "swipe", "video", "real_network", "oem", "native_arm64"})
-EXCLUSIVE = EMULATOR | {"exclusive", "real_network", "oem", "native_arm64", "tv"}
+EXCLUSIVE = (EMULATOR - {"exercise"}) | {"exclusive", "real_network", "oem", "native_arm64", "tv"}
 
 
 def choose(suite, inventory, host, leases, budget):

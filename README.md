@@ -66,7 +66,7 @@ The broker supports exploratory `start`, `step` and session cancellation. Declar
 | Host | Variant Gradle unit suite, local build log, fresh JUnit evidence when present |
 | Emulator | Managed no-window AVD or explicitly borrowable live AVD, scoped UI hierarchy and screenshots, exact text assertions, touch/swipe/basic Latin input, targeted instrumentation |
 | Dedicated physical device | Eligible through a local owner enrollment and independent operation qualification |
-| Supervised phone | Local `supervise` command. Launch and relaunch a temporary QA app, verify progress and clean it up. Optional numeric diagnostics for an exact installed Flowframe debug APK. |
+| Supervised phone | Local `supervise` command. Launch a temporary QA app, test [in-app gestures and audio](docs/exercise.md), replay and compare captures. Separate, explicit Flowframe debug observation and in-place update modes. |
 | Personal secondary display | Experimental integration with scrcpy. Owner approval and independent device qualification required. Launch checks and scoped coordinate touch/swipe are candidate operations. Keyboard, UI tree, screenshots and instrumentation are unavailable on the personal lane. |
 | Cloud | Public source and host or emulator testing on a worker's own SDK. No remote dispatch to a personal device. |
 
