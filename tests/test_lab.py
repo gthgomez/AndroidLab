@@ -112,7 +112,10 @@ class StateTests(unittest.TestCase):
         self.assertEqual({"phone"}, set(State(self.home).invalidated()))
         with self.assertRaisesRegex(LabError, "latest invalidation"):
             self.state.accept_qualification("phone", time.time() - 1)
-        self.state.accept_qualification("phone", time.time())
+        boundary = self.state.invalidated()["phone"]
+        with self.assertRaises(LabError):
+            self.state.accept_qualification("phone", boundary)
+        self.state.accept_qualification("phone", boundary + 1)
         self.assertIn("phone", self.state.invalidated())
 
     def test_two_transports_share_a_lease_and_invalidation(self):
@@ -163,6 +166,31 @@ class PolicyTests(unittest.TestCase):
     def test_workflow_text_selector_needs_inspection(self):
         project = Project(Path("."), {"suites": {"ui": {"steps": [{"op": "tap", "text": "Increment"}]}}}, [])
         self.assertIn("inspect", project.suite("ui")["requires"])
+
+    def test_pre_install_interrupt_does_not_claim_ownership(self):
+        with tempfile.TemporaryDirectory() as temp:
+            apk = Path(temp) / "fixture.apk"
+            apk.write_bytes(b"qa-fixture")
+            data = {"route": "supervised"}
+            device = DeviceSession(Mock(), Mock(), "session", data, Path(temp))
+            with patch.object(device, "check_transport"), patch.object(device, "installed", return_value=False), \
+                    patch.object(device, "cancelled", return_value=False), patch.object(device, "adb") as adb, \
+                    patch.object(device, "check_owner", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                device.install(self.artifact | {"sha256": digest(apk)}, apk)
+            self.assertEqual([], data["packages"])
+            adb.assert_not_called()
+
+    def test_build_tools_pin_uses_exact_installed_version(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Config(Path(temp), {"sdk": temp, "build_tools": "36.0.0"})
+            for v in ("36.0.0", "37.0.0"):
+                tool = Path(temp) / "build-tools" / v / "aapt"
+                tool.parent.mkdir(parents=True)
+                tool.touch()
+            self.assertEqual("36.0.0", config.build_tool("aapt", "").parent.name)
+            config.settings["build_tools"] = "35.0.0"
+            with self.assertRaises(LabError):
+                config.build_tool("aapt", "")
 
     def test_definite_install_refusal_cannot_own_other_packages(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -269,6 +297,25 @@ class DisplayTests(unittest.TestCase):
         platform.boot_identity.return_value = "different"
         with self.assertRaisesRegex(LabError, "Original device boot"):
             work.rebind_cleanup_transport()
+
+    def test_emulator_console_shutdown_precedes_signal_and_inventory_check(self):
+        with tempfile.TemporaryDirectory() as temp:
+            platform = Mock()
+            device = {"serial": "emulator-5560"}
+            platform.devices.side_effect = [[device], [device], []]
+            platform.avd_name.return_value = "Fixture"
+            platform.boot_identity.return_value = "original"
+            broker = Broker(Config(Path(temp), {"sdk": temp}), platform)
+            owned = device | {"avd": "Fixture", "pid": 90, "process": "creation", "boot": "original"}
+            with patch.object(broker.config, "executable", return_value="adb"), \
+                    patch("android_lab.broker.run") as command, patch("android_lab.broker.os.kill") as terminate, \
+                    patch("android_lab.broker.process_identity", side_effect=["creation", None, None]), \
+                    patch("time.sleep") as sleep:
+                broker.reconcile("test", {"emulator": owned})
+            self.assertEqual(["adb", "-s", device["serial"], "emu", "kill"], command.call_args.args[0])
+            self.assertEqual(2, sleep.call_count)
+            self.assertEqual(3, platform.devices.call_count)
+            terminate.assert_not_called()
 
     def test_partial_boot_process_is_recovered(self):
         with tempfile.TemporaryDirectory() as tmp:

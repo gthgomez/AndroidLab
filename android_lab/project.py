@@ -14,9 +14,9 @@ MODULE = re.compile(r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)+\Z")
 VARIANT = re.compile(r"[A-Za-z][A-Za-z0-9]*\Z")
 CAPABILITIES = frozenset({
     "launch", "placement", "tap", "swipe", "text", "back", "inspect", "screenshot", "video",
-    "instrumentation", "real_network", "oem", "native_arm64", "exclusive", "tv",
+    "probe", "instrumentation", "real_network", "oem", "native_arm64", "exclusive", "tv",
 })
-ACTION_CAP = {"assert_text": "inspect", "assert_absent": "inspect", "assert_display": "placement", "relaunch": "launch"}
+ACTION_CAP = {"assert_progress": "probe", "assert_metric": "probe", "probe": "probe", "assert_text": "inspect", "assert_absent": "inspect", "assert_display": "placement", "relaunch": "launch"}
 ACTIONS = set(ACTION_CAP) | {"tap", "swipe", "text", "back", "inspect", "screenshot"}
 
 
@@ -94,6 +94,9 @@ class Project:
             if not isinstance(step, dict) or step.get("op") not in ACTIONS:
                 raise LabError("invalid_workflow", "Unknown workflow operation")
             op = step["op"]
+            if op in ("assert_metric", "assert_progress", "probe"):
+                from .probes import validate
+                validate(step)
             required.add(ACTION_CAP.get(op, op))
             if op == "tap" and "text" in step:
                 required.add("inspect")

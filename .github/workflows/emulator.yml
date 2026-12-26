@@ -1,0 +1,58 @@
+name: Isolated Android fixtures
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare disposable AOSP guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chown "$USER":kvm /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          for key in ANDROID_USER_HOME ANDROID_EMULATOR_HOME ANDROID_AVD_HOME; do
+            echo "$key=${!key}" >> "$GITHUB_ENV"
+          done
+          image='system-images;android-34;default;x86_64'
+          sdkmanager "$image" 'platforms;android-34' 'build-tools;36.0.0' 'build-tools;37.0.0' emulator
+          echo no | avdmanager create avd --name LabFixture --package "$image" --device pixel_2 \
+            --path "$ANDROID_AVD_HOME/LabFixture.avd"
+          avdmanager list avd -c
+          test -s "$ANDROID_AVD_HOME/LabFixture.avd/config.ini"
+          test -s "$ANDROID_AVD_HOME/LabFixture.ini"
+          python fixtures/build.py --api 34 --build-tools 36.0.0
+      - name: Exercise UI, storage and deliberately failing control
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_LAB_HOME="$RUNNER_TEMP/lab"
+          mkdir -p "$ANDROID_LAB_HOME"
+          echo '{"build_tools":"36.0.0","emulator_gpu":"swiftshader","budget":{"emulator_ram_mib":2048}}' > "$ANDROID_LAB_HOME/config.json"
+          python -B - <<'PY'
+          from android_lab.artifact import read_apk
+          from android_lab.config import Config
+          config = Config.load()
+          apk = "fixtures/build/automation.apk"
+          before = read_apk(apk, config)
+          config.settings["build_tools"] = "37.0.0"
+          after = read_apk(apk, config)
+          if len(before["signers"]) != 1 or before["signers"] != after["signers"]:
+              raise SystemExit("Build Tools disagree on the synthetic APK signer")
+          print("Build Tools 36 and 37 verified the same APK signer")
+          PY
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          python -B run_lab.py plan --project fixtures --suite ui
+          python scripts/test_runtime.py

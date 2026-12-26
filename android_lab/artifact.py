@@ -8,6 +8,23 @@ from pathlib import Path
 from .common import ACTIVITY, PACKAGE, LabError, digest, run
 
 
+def signer_digests(verified):
+    """Parse only APK signer certificates from successful apksigner verify output."""
+    numbered = r"Signer (?:#\d+|\(minSdkVersion=\d+(?: \(dev release=true\))?, maxSdkVersion=\d+\))"
+    # Build Tools 37 labels signers by their verified APK signature scheme.
+    label = rf"(?:{numbered}|V(?:1|2|3\.0|3\.1) Signer:)"
+    digests = []
+    for line in verified.splitlines():
+        if re.match(r"(?:Signer |V\S+ Signer\b)", line) and " certificate SHA-256 digest:" in line:
+            match = re.fullmatch(label + r" certificate SHA-256 digest:\s*([0-9a-f]{64})", line)
+            if not match:
+                raise LabError("bad_signature", "Unrecognized APK signer identity")
+            digests.append(match[1])
+    if not digests:
+        raise LabError("bad_signature", "APK signature identity could not be verified")
+    return sorted(digests)
+
+
 def read_apk(path, config, *, stage=None):
     path = Path(path)
     if not path.is_file() or path.suffix.lower() != ".apk":
@@ -31,10 +48,10 @@ def read_apk(path, config, *, stage=None):
     else:
         signer = [config.build_tool("apksigner", ".bat")]
     verified = run([*signer, "verify", "--print-certs", path], timeout=30)
-    certs = sorted(re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f]{64})$", verified, re.M))
-    if not certs:
-        raise LabError("bad_signature", "APK signature identity could not be verified")
+    certs = signer_digests(verified)
     manifest = run([config.build_tool("aapt"), "dump", "xmltree", path, "AndroidManifest.xml"], timeout=30)
+    if re.search(r"android:sharedUserId\b", manifest):
+        raise LabError("shared_uid", "Shared-user packages cannot be isolated")
     # aapt badging can omit instrumentation declared in the binary manifest.
     instruments = []
     for record in re.split(r"(?m)^\s*E: instrumentation\b[^\n]*\n", manifest)[1:]:

@@ -14,7 +14,13 @@ android-lab doctor
 android-lab devices list
 ```
 
+For reproducible APK inspection set `"build_tools": "36.0.0"` in local `config.json`. A missing pinned version fails the check. Without a pin the broker searches installed versions from newest to oldest.
+
 Use `-AvdHome` for a custom AVD store. For a terminal that was open before installation, re-open it or run the installed shim directly under `%LOCALAPPDATA%\AndroidLab\install`. No third-party Python packages are required. Optional `scripts/Install-Scrcpy.ps1` verifies and installs the pinned Windows release without running a device session.
+
+## Owner-directed phone testing
+
+Once the owner asks to use a connected phone for an app, a local agent can run a [supervised suite](docs/supervised.md) on that phone for the task. This foreground route needs an unlocked phone and a reviewed APK. It works over an existing USB or wireless ADB connection without an installed automation service. The same numeric probes work in emulator and qualified device suites through the CLI or MCP.
 
 ## Test a project
 
@@ -60,6 +66,7 @@ The broker supports exploratory `start`, `step` and session cancellation. Declar
 | Host | Variant Gradle unit suite, local build log, fresh JUnit evidence when present |
 | Emulator | Managed no-window AVD or explicitly borrowable live AVD, scoped UI hierarchy and screenshots, exact text assertions, touch/swipe/basic Latin input, targeted instrumentation |
 | Dedicated physical device | Eligible through a local owner enrollment and independent operation qualification |
+| Supervised phone | Local `supervise` command. Launch and relaunch a temporary QA app, verify progress and clean it up. Optional numeric diagnostics for an exact installed Flowframe debug APK. |
 | Personal secondary display | Experimental integration with scrcpy. Owner approval and independent device qualification required. Launch checks and scoped coordinate touch/swipe are candidate operations. Keyboard, UI tree, screenshots and instrumentation are unavailable on the personal lane. |
 | Cloud | Public source and host or emulator testing on a worker's own SDK. No remote dispatch to a personal device. |
 

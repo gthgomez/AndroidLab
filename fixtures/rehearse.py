@@ -15,6 +15,7 @@ from android_lab.artifact import read_apk
 from android_lab.broker import Broker
 from android_lab.common import LabError, json_write
 from android_lab.config import Config
+from android_lab.probes import observe
 from android_lab.device import DeviceSession
 from android_lab.planner import choose
 from android_lab.platform import host_sample
@@ -93,7 +94,10 @@ def rehearse(avd_name, headroid_jar=None):
             else:
                 virtual.start_secondary(180)
             data["artifact"] = artifacts["automation"]
+            data["required"] = ["probe"]
             virtual.launch(marker=marker)
+            observe(virtual, {"op": "assert_metric", "name": "ready", "min": 1}, lambda: None)
+            broker.state.event(session, "probe_verified")
             virtual.action({"op": "tap", "x": 250, "y": 375})
             # Exercise the two displays interleaved. The primary swipe/tap is allowed only on this AVD.
             work.shell(*primary_tap, timeout=12)

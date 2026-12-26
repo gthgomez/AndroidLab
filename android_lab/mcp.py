@@ -7,6 +7,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
+from . import __version__
 from .common import LabError
 
 STRING = {"type": "string"}
@@ -20,7 +21,7 @@ SCHEMAS = {
     "lab_plan": ("Explain deterministic test routing", PLAN, ["project", "suite"]),
     "lab_run": ("Run a declared suite on the selected environment", PLAN, ["project", "suite"]),
     "lab_start": ("Open a scoped exploratory device session", PLAN, ["project", "suite"]),
-    "lab_step": ("Run a declared operation on an open session", SESSION | {"operation": {"type": "object"}}, ["session", "token", "operation"]),
+    "lab_step": ("Run a declared operation, including probe, assert_progress (names) or assert_metric (name, min/max, timeout)", SESSION | {"operation": {"type": "object"}}, ["session", "token", "operation"]),
     "lab_close": ("Cancel and clean up an open session", SESSION, ["session", "token"]),
     "lab_job": ("Get the result of a submitted Android Lab operation", {"job": STRING}, ["job"]),
     "lab_cancel_job": ("Request cancellation of an in-progress Android Lab operation", {"job": STRING}, ["job"]),
@@ -176,7 +177,7 @@ def serve(broker, source=None, output=None):
                     initialized = True
                     result = {"protocolVersion": version if version in SUPPORTED else "2025-06-18",
                               "capabilities": {"tools": {}},
-                              "serverInfo": {"name": "android-lab", "version": "0.1.0"},
+                              "serverInfo": {"name": "android-lab", "version": __version__},
                               "instructions": "Plan first. Run/start/step/close return a job ID. Poll lab_job for results. Respect blocked routes."}
                 elif not initialized:
                     send(response | {"error": {"code": -32002, "message": "Initialize first"}})
