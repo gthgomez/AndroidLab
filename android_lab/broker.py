@@ -450,11 +450,18 @@ class Broker:
                         raise LabError("emulator_recovery_pending", "Emulator at reserved port cannot be attributed safely")
                     exe = self.config.executable("platform-tools", "adb")
                     run([exe, "-s", emulator["serial"], "emu", "kill"], env=self.config.tool_env, timeout=10)
+                    # The console may acknowledge shutdown before QEMU exits. Let the
+                    # owned process drain before attempting a second termination path.
+                    if emulator.get("pid") and emulator.get("process"):
+                        until = time.monotonic() + 25
+                        while (time.monotonic() < until
+                               and process_identity(emulator["pid"]) == emulator["process"]):
+                            time.sleep(0.4)
                 elif not emulator.get("process") or process_identity(emulator["pid"]) != emulator["process"]:
                     raise LabError("emulator_recovery_pending", "Unbooted emulator cannot be attributed to the session")
             self.stop_owned_process(emulator)
             wait_until(lambda: all(dev["serial"] != emulator["serial"] for dev in self.platform.devices(strict=True)),
-                       15, "Managed emulator still appears in ADB inventory")
+                       30, "Managed emulator still appears in ADB inventory")
         for name in ("app.apk", "test.apk", "private-display.mkv"):
             (self.directory(session) / name).unlink(missing_ok=True)
 

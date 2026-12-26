@@ -41,6 +41,9 @@ def main():
         negative = suite == "negative"
         error = report.get("error", {}).get("code")
         print(suite, report["execution"], report["functional"], report["safety"], report["cleanup"], error, flush=True)
+        for event in report["events"]:
+            if event["event"] in ("cleanup_failed", "discarding_emulator"):
+                print(event["event"], event["reason"], flush=True)
         owned = lab.state.get(report["session"])["data"].get("packages", [])
         if (not scoped_cleanup(report, owned, 2 if suite == "instrumentation" else 1)
                 or report["plan"]["route"] != "managed_emulator" or report["state"] != "closed"

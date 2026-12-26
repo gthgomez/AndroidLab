@@ -298,6 +298,25 @@ class DisplayTests(unittest.TestCase):
         with self.assertRaisesRegex(LabError, "Original device boot"):
             work.rebind_cleanup_transport()
 
+    def test_emulator_console_shutdown_precedes_signal_and_inventory_check(self):
+        with tempfile.TemporaryDirectory() as temp:
+            platform = Mock()
+            device = {"serial": "emulator-5560"}
+            platform.devices.side_effect = [[device], [device], []]
+            platform.avd_name.return_value = "Fixture"
+            platform.boot_identity.return_value = "original"
+            broker = Broker(Config(Path(temp), {"sdk": temp}), platform)
+            owned = device | {"avd": "Fixture", "pid": 90, "process": "creation", "boot": "original"}
+            with patch.object(broker.config, "executable", return_value="adb"), \
+                    patch("android_lab.broker.run") as command, patch("android_lab.broker.os.kill") as terminate, \
+                    patch("android_lab.broker.process_identity", side_effect=["creation", None, None]), \
+                    patch("time.sleep") as sleep:
+                broker.reconcile("test", {"emulator": owned})
+            self.assertEqual(["adb", "-s", device["serial"], "emu", "kill"], command.call_args.args[0])
+            self.assertEqual(2, sleep.call_count)
+            self.assertEqual(3, platform.devices.call_count)
+            terminate.assert_not_called()
+
     def test_partial_boot_process_is_recovered(self):
         with tempfile.TemporaryDirectory() as tmp:
             platform = Mock()
